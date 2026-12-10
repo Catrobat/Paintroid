@@ -40,12 +40,10 @@ import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import id.zelory.compressor.Compressor
 import org.catrobat.paintroid.command.serialization.CommandSerializer
-import org.catrobat.paintroid.common.CATROBAT_IMAGE_ENDING
 import org.catrobat.paintroid.common.Constants.DOWNLOADS_DIRECTORY
 import org.catrobat.paintroid.common.Constants.PICTURES_DIRECTORY
 import org.catrobat.paintroid.common.MAX_LAYERS
 import org.catrobat.paintroid.common.TEMP_IMAGE_DIRECTORY_NAME
-import org.catrobat.paintroid.common.TEMP_IMAGE_NAME
 import org.catrobat.paintroid.common.TEMP_IMAGE_PATH
 import org.catrobat.paintroid.common.TEMP_IMAGE_TEMP_PATH
 import org.catrobat.paintroid.common.TEMP_PICTURE_NAME
@@ -588,79 +586,60 @@ object FileIO {
         return bitmap
     }
 
+    // Autosave and lifecycle callbacks run on different threads and share one Kryo instance,
+    // so every access to the temporary image is synchronized on FileIO.
+    @Synchronized
     fun saveTemporaryPictureFile(internalMemoryPath: File, commandSerializer: CommandSerializer) {
-        val newFileName = "${TEMP_IMAGE_NAME}1.$CATROBAT_IMAGE_ENDING"
-        val tempPath = File(internalMemoryPath, TEMP_IMAGE_DIRECTORY_NAME)
+        val unfinishedFile = File(internalMemoryPath, TEMP_IMAGE_TEMP_PATH)
         try {
-            tempPath.mkdirs()
-
-            val stream = FileOutputStream("$tempPath/$newFileName")
-            commandSerializer.writeToInternalMemory(stream)
-            temporaryFilePath = TEMP_IMAGE_TEMP_PATH
+            File(internalMemoryPath, TEMP_IMAGE_DIRECTORY_NAME).mkdirs()
+            commandSerializer.writeToInternalMemory(FileOutputStream(unfinishedFile))
         } catch (e: IOException) {
             Log.e("Cannot write", "Can't write to stream", e)
+            unfinishedFile.delete()
+            return
         }
-        val oldFile = File(internalMemoryPath, TEMP_IMAGE_PATH)
-        if (oldFile.exists()) {
-            oldFile.delete()
-        }
-        val newFile = File(internalMemoryPath, TEMP_IMAGE_TEMP_PATH)
-        if (newFile.exists()) {
-            newFile.renameTo(File(internalMemoryPath, TEMP_IMAGE_PATH))
-            temporaryFilePath = TEMP_IMAGE_PATH
+        // Renaming replaces the old file in one step, so a stopped write never leaves a broken image.
+        val savedFile = File(internalMemoryPath, TEMP_IMAGE_PATH)
+        if (unfinishedFile.renameTo(savedFile)) {
+            temporaryFilePath = savedFile.path
         }
     }
 
+    @Synchronized
     fun checkForTemporaryFile(internalMemoryPath: File): Boolean {
-        val tempPath = File(internalMemoryPath, TEMP_IMAGE_DIRECTORY_NAME)
-        if (!tempPath.exists()) {
+        val savedFile = File(internalMemoryPath, TEMP_IMAGE_PATH)
+        val unfinishedFile = File(internalMemoryPath, TEMP_IMAGE_TEMP_PATH)
+        if (savedFile.exists()) {
+            unfinishedFile.delete()
+        } else {
+            unfinishedFile.renameTo(savedFile)
+        }
+        if (!savedFile.exists()) {
             return false
         }
-        val fileList = tempPath.listFiles()
-        if (fileList != null && fileList.isNotEmpty()) {
-            if (fileList.size == 2) {
-                if (fileList[1].lastModified() > fileList[0].lastModified()) {
-                    reorganizeTempFiles(fileList[1], fileList[0], internalMemoryPath)
-                } else {
-                    reorganizeTempFiles(fileList[0], fileList[1], internalMemoryPath)
-                }
-            } else {
-                temporaryFilePath = fileList[0].path
-            }
-            return true
-        }
-        return false
+        temporaryFilePath = savedFile.path
+        return true
     }
 
-    private fun reorganizeTempFiles(file1: File, file2: File, internalMemoryPath: File) {
-        file2.delete()
-        file1.renameTo(File(internalMemoryPath, TEMP_IMAGE_PATH))
-        temporaryFilePath = TEMP_IMAGE_PATH
-    }
-
+    @Synchronized
+    @SuppressWarnings("TooGenericExceptionCaught")
     fun openTemporaryPictureFile(commandSerializer: CommandSerializer): WorkspaceReturnValue? {
-        var workspaceReturnValue: WorkspaceReturnValue? = null
-        if (temporaryFilePath != null) {
-            try {
-                val stream = FileInputStream(temporaryFilePath)
-                workspaceReturnValue = commandSerializer.readFromInternalMemory(stream)
-            } catch (e: IOException) {
-                Log.e("Cannot read", "Can't read from stream", e)
-            }
+        val path = temporaryFilePath ?: return null
+        return try {
+            commandSerializer.readFromInternalMemory(FileInputStream(path))
+        } catch (e: Exception) {
+            // A broken temporary image would otherwise crash every app start.
+            Log.e("Cannot read", "Can't read temporary image, deleting it", e)
+            File(path).delete()
+            temporaryFilePath = null
+            null
         }
-        return workspaceReturnValue
     }
 
-    fun deleteTempFile(internalMemoryPath: File) {
-        tryDeleteFile(internalMemoryPath)
-    }
-
-    private fun tryDeleteFile(internalMemoryPath: File) {
-        if (temporaryFilePath != null) {
-            val file = File(internalMemoryPath, temporaryFilePath.orEmpty())
-            if (file.exists()) {
-                file.delete()
-            }
-        }
+    @Synchronized
+    fun deleteTempFile() {
+        temporaryFilePath?.let { File(it).delete() }
+        temporaryFilePath = null
     }
 }

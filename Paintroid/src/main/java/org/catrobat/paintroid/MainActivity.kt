@@ -54,6 +54,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.navigation.NavigationView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.catrobat.paintroid.colorpicker.ColorHistory
@@ -166,6 +167,7 @@ class MainActivity : AppCompatActivity(), MainView, CommandListener {
     @Volatile
     private var userInteraction = false
     private var isTemporaryFileSavingTest = false
+    private var autoSaveJob: Job? = null
 
     private val isRunningEspressoTests: Boolean by lazy {
         try {
@@ -681,6 +683,7 @@ class MainActivity : AppCompatActivity(), MainView, CommandListener {
     }
 
     override fun onDestroy() {
+        autoSaveJob?.cancel()
         commandManager.removeCommandListener(this)
         presenterMain.saveNewTemporaryImage()
         if (finishing) {
@@ -798,7 +801,7 @@ class MainActivity : AppCompatActivity(), MainView, CommandListener {
     }
 
     private fun startAutoSaveCoroutine() {
-        CoroutineScope(Dispatchers.Default).launch {
+        autoSaveJob = CoroutineScope(Dispatchers.Default).launch {
             while (true) {
                 delay(TEMP_IMAGE_COROUTINE_DELAY_MILLI_SEC.toLong())
                 addToMinuteTemporaryCopiesCounter(TEMP_IMAGE_COROUTINE_DELAY_MILLI_SEC / MILLI_SEC_TO_SEC)

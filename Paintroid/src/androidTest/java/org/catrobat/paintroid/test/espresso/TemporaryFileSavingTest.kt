@@ -25,8 +25,11 @@ import androidx.test.espresso.action.ViewActions
 import androidx.test.espresso.matcher.ViewMatchers
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.ActivityTestRule
+import com.esotericsoftware.kryo.io.Output
+import org.catrobat.paintroid.FileIO
 import org.catrobat.paintroid.MainActivity
 import org.catrobat.paintroid.R
+import org.catrobat.paintroid.command.serialization.CommandSerializer
 import org.catrobat.paintroid.common.TEMP_IMAGE_PATH
 import org.catrobat.paintroid.test.espresso.util.BitmapLocationProvider
 import org.catrobat.paintroid.test.espresso.util.DrawingSurfaceLocationProvider
@@ -38,14 +41,17 @@ import org.catrobat.paintroid.tools.ToolReference
 import org.catrobat.paintroid.tools.ToolType
 import org.catrobat.paintroid.tools.Workspace
 import org.catrobat.paintroid.ui.Perspective
+import org.junit.Assert
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.FileOutputStream
 
 private const val THREAD_WAITING_TIME: Long = 2500
 private const val THREAD_SHORT_WAITING_TIME: Long = 1000
+private const val UNREGISTERED_CLASS_ID = 505135
 
 @RunWith(AndroidJUnit4::class)
 class TemporaryFileSavingTest {
@@ -145,5 +151,27 @@ class TemporaryFileSavingTest {
         launchActivityRule.launchActivity(intent)
         onDrawingSurfaceView()
             .checkPixelColor(Color.TRANSPARENT, BitmapLocationProvider.MIDDLE)
+    }
+
+    @Test
+    fun testCorruptedTempFileIsDeletedInsteadOfLoaded() {
+        val tempFile = File(mainActivity.filesDir, TEMP_IMAGE_PATH)
+        writeCorruptedTempFile(tempFile)
+        val commandSerializer = CommandSerializer(mainActivity, mainActivity.commandManager, mainActivity.model)
+
+        FileIO.checkForTemporaryFile(mainActivity.filesDir)
+        val workspaceReturnValue = FileIO.openTemporaryPictureFile(commandSerializer)
+
+        Assert.assertNull(workspaceReturnValue)
+        Assert.assertFalse(tempFile.exists())
+    }
+
+    private fun writeCorruptedTempFile(tempFile: File) {
+        tempFile.parentFile?.mkdirs()
+        Output(FileOutputStream(tempFile)).use { output ->
+            output.writeString(CommandSerializer.MAGIC_VALUE)
+            output.writeInt(CommandSerializer.CURRENT_IMAGE_VERSION)
+            output.writeVarInt(UNREGISTERED_CLASS_ID, true)
+        }
     }
 }
