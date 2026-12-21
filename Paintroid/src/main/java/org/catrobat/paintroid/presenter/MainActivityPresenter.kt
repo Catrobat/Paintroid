@@ -1037,7 +1037,10 @@ open class MainActivityPresenter(
     }
 
     override fun saveNewTemporaryImage() {
-        FileIO.saveTemporaryPictureFile(internalMemoryPath, commandSerializer)
+        // Catroid returns edits through its own image file and never restores standalone drafts.
+        if (!model.isOpenedFromCatroid) {
+            FileIO.saveTemporaryPictureFile(internalMemoryPath, commandSerializer)
+        }
     }
 
     override fun openTemporaryFile(): WorkspaceReturnValue? =
