@@ -43,6 +43,7 @@ import org.catrobat.paintroid.colorpicker.ColorPickerDialog
 import org.catrobat.paintroid.colorpicker.OnColorPickedListener
 import org.catrobat.paintroid.command.CommandFactory
 import org.catrobat.paintroid.command.implementation.DefaultCommandFactory
+import java.util.UUID
 import org.catrobat.paintroid.common.ABOUT_DIALOG_FRAGMENT_TAG
 import org.catrobat.paintroid.common.CATROID_MEDIA_GALLERY_FRAGMENT_TAG
 import org.catrobat.paintroid.common.COLOR_PICKER_DIALOG_TAG
@@ -266,7 +267,13 @@ class MainActivityNavigator(
     }
 
     override fun startShareImageActivity(bitmap: Bitmap?) {
-        val uri = FileIO.saveBitmapToCache(bitmap, mainActivity, "image") ?: return
+        val uri = FileIO.saveBitmapToCache(
+            bitmap,
+            mainActivity,
+            "image_${UUID.randomUUID()}",
+            Bitmap.CompressFormat.PNG,
+            FileIO.FileType.PNG
+        ) ?: return
         val shareIntent = Intent().apply {
             putExtra(Intent.EXTRA_STREAM, uri)
             setDataAndType(uri, mainActivity.contentResolver.getType(uri))

@@ -53,14 +53,16 @@ class SaveImage(
 
     private fun getImageUri(
         callback: SaveImageCallback,
-        bitmap: Bitmap?
+        bitmap: Bitmap?,
+        format: Bitmap.CompressFormat,
+        type: FileIO.FileType
     ): Uri? {
-        val filename = FileIO.defaultFileName
+        val filename = FileIO.filename + type.toExtension()
         return if (uri == null) {
-            val imageUri = FileIO.saveBitmapToFile(filename, bitmap, callback.contentResolver, context)
+            val imageUri = FileIO.saveBitmapToFile(filename, bitmap, callback.contentResolver, context, format, type)
             imageUri
         } else {
-            uri?.let { FileIO.saveBitmapToUri(it, bitmap, context) }
+            uri?.let { FileIO.saveBitmapToUri(it, bitmap, context, format, type) }
         }
     }
 
@@ -115,8 +117,10 @@ class SaveImage(
                 idlingResource.increment()
                 val bitmap = layerModel.getBitmapOfAllLayers()
                 FileIO.updateFormatForCatroid(bitmap)
-                val filename = FileIO.defaultFileName
-                currentUri = if (FileIO.fileType == FileIO.FileType.ORA) {
+                val selectedFormat = FileIO.compressFormat
+                val selectedType = FileIO.fileType
+                val filename = FileIO.filename + selectedType.toExtension()
+                currentUri = if (selectedType == FileIO.FileType.ORA) {
                     val layers = layerModel.layers
                     if (uri != null && filename.endsWith(FileIO.FileType.ORA.toExtension())) {
                         uri?.let {
@@ -126,7 +130,7 @@ class SaveImage(
                         val imageUri = exportOraFile(layers, filename, bitmap, callback.contentResolver)
                         imageUri
                     }
-                } else if (FileIO.fileType == FileIO.FileType.CATROBAT) {
+                } else if (selectedType == FileIO.FileType.CATROBAT) {
                     if (uri != null) {
                         uri?.let {
                             commandSerializer.overWriteFile(filename, it, callback.contentResolver)
@@ -135,7 +139,7 @@ class SaveImage(
                         commandSerializer.writeToFile(filename)
                     }
                 } else {
-                    getImageUri(callback, bitmap)
+                    getImageUri(callback, bitmap, selectedFormat, selectedType)
                 }
                 idlingResource.decrement()
             } catch (e: Exception) {

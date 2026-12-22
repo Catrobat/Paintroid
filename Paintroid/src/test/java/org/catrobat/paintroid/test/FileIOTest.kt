@@ -170,6 +170,24 @@ class FileIOTest {
         assertEquals(FileIO.FileType.PNG, FileIO.fileType)
     }
 
+    @Test
+    fun testUpdateFormatForCatroidSwitchesBackFromJpgToPngOnPartialTransparency() {
+        FileIO.catroidFlag = true
+        FileIO.compressFormat = Bitmap.CompressFormat.JPEG
+        FileIO.fileType = FileIO.FileType.JPG
+
+        val partiallyTransparentBitmap = createMockBitmap(
+            2,
+            1,
+            arrayOf(intArrayOf(0xFFFFFFFF.toInt(), 0xFEFFFFFF.toInt()))
+        )
+
+        FileIO.updateFormatForCatroid(partiallyTransparentBitmap)
+
+        assertEquals(Bitmap.CompressFormat.PNG, FileIO.compressFormat)
+        assertEquals(FileIO.FileType.PNG, FileIO.fileType)
+    }
+
     private fun createMockBitmap(width: Int, height: Int, rows: Array<IntArray>): Bitmap {
         val bitmap = Mockito.mock(Bitmap::class.java)
         Mockito.`when`(bitmap.isRecycled).thenReturn(false)
