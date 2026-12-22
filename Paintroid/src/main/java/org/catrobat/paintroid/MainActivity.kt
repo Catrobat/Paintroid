@@ -285,6 +285,10 @@ class MainActivity : AppCompatActivity(), MainView, CommandListener {
             )
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LanguageHelper.wrapContextWithResolvedLocale(newBase))
+    }
+
     public override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(R.style.PocketPaintTheme)
         super.onCreate(savedInstanceState)

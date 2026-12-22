@@ -18,6 +18,7 @@
  */
 package org.catrobat.paintroid
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -162,6 +163,10 @@ class WelcomeActivity : AppCompatActivity() {
             }
             false
         }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LanguageHelper.wrapContextWithResolvedLocale(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
