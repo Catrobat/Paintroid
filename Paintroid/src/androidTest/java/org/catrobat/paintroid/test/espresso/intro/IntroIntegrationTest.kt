@@ -2,8 +2,12 @@
 
 package org.catrobat.paintroid.test.espresso.intro
 
+import android.graphics.Rect
+import android.view.View
+import androidx.core.view.ViewCompat
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions
+import androidx.test.espresso.assertion.PositionAssertions.isBottomAlignedWith
 import androidx.test.espresso.assertion.ViewAssertions
 import androidx.test.espresso.matcher.ViewMatchers
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -29,6 +33,47 @@ class IntroIntegrationTest {
     @JvmField
     @Rule
     var screenshotOnFailRule = ScreenshotOnFailRule()
+
+    @Test
+    fun testNavigationButtonsStayAboveSystemNavigationBar() {
+        onView(withId(R.id.pocketpaint_btn_next)).check { view, error ->
+            if (error != null) throw error
+            val insets = ViewCompat.getRootWindowInsets(view)
+            Assert.assertNotNull("Window insets must be available", insets)
+            val decor = activityTestRule.activity.window.decorView
+            val decorLocation = IntArray(2)
+            decor.getLocationOnScreen(decorLocation)
+            val navigationTop = decorLocation[1] + decor.height - insets!!.systemWindowInsetBottom
+            for (id in intArrayOf(R.id.pocketpaint_btn_next, R.id.pocketpaint_btn_skip)) {
+                val button = activityTestRule.activity.findViewById<View>(id)
+                val bounds = Rect()
+                Assert.assertTrue(button.getGlobalVisibleRect(bounds))
+                Assert.assertTrue(
+                    "Tutorial button overlaps system navigation: $bounds, navigation top $navigationTop",
+                    bounds.bottom <= navigationTop
+                )
+            }
+        }
+    }
+
+    @Test
+    fun testPossibilitiesToolbarItemsAreFullyVisible() {
+        onView(withId(R.id.pocketpaint_btn_next)).perform(ViewActions.click())
+        onView(withId(R.id.pocketpaint_intro_possibilities_text))
+            .check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
+
+        val items = intArrayOf(
+            R.id.action_tools,
+            R.id.action_current_tool,
+            R.id.action_color_picker,
+            R.id.action_layers
+        )
+        for (item in items) {
+            onView(withId(item))
+                .check(ViewAssertions.matches(ViewMatchers.isCompletelyDisplayed()))
+                .check(isBottomAlignedWith(withId(R.id.pocketpaint_bottom_navigation)))
+        }
+    }
 
     @Test
     fun testIntroWelcomePage() {
