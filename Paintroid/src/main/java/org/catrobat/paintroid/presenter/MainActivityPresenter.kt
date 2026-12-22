@@ -245,6 +245,8 @@ open class MainActivityPresenter(
     override fun shareImageClicked() {
         checkIfClippingToolNeedsAdjustment()
         view.refreshDrawingSurface()
+        FileIO.compressFormat = Bitmap.CompressFormat.PNG
+        FileIO.fileType = FileIO.FileType.PNG
         val bitmap: Bitmap? = workspace.bitmapOfAllLayers
         navigator.startShareImageActivity(bitmap)
     }
