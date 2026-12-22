@@ -72,6 +72,8 @@ private const val ANGLE_90 = 90f
 private const val ANGLE_180 = 180f
 private const val ANGLE_270 = 270f
 private const val BUFFER_SIZE = 4096
+private const val ALPHA_SHIFT = 24
+private const val OPAQUE_ALPHA = 0xFF
 
 object FileIO {
 
@@ -586,6 +588,47 @@ object FileIO {
     fun enableAlpha(bitmap: Bitmap?): Bitmap? {
         bitmap?.setHasAlpha(true)
         return bitmap
+    }
+
+    /**
+     * Returns true if [bitmap] contains any pixel with an alpha value below 255.
+     */
+    @JvmStatic
+    fun hasTransparency(bitmap: Bitmap?): Boolean {
+        if (bitmap == null || bitmap.isRecycled || !bitmap.hasAlpha() ||
+            bitmap.width <= 0 || bitmap.height <= 0
+        ) {
+            return false
+        }
+        val width = bitmap.width
+        val height = bitmap.height
+        val rowPixels = IntArray(width)
+        for (y in 0 until height) {
+            bitmap.getPixels(rowPixels, 0, width, 0, y, width, 1)
+            for (pixel in rowPixels) {
+                if ((pixel ushr ALPHA_SHIFT) != OPAQUE_ALPHA) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Selects JPEG when saving for Catroid if [bitmap] has no transparency, otherwise PNG.
+     */
+    @JvmStatic
+    fun updateFormatForCatroid(bitmap: Bitmap?) {
+        if (!catroidFlag || bitmap == null) {
+            return
+        }
+        if (hasTransparency(bitmap)) {
+            compressFormat = CompressFormat.PNG
+            fileType = FileType.PNG
+        } else {
+            compressFormat = CompressFormat.JPEG
+            fileType = FileType.JPG
+        }
     }
 
     fun saveTemporaryPictureFile(internalMemoryPath: File, commandSerializer: CommandSerializer) {

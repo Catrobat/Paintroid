@@ -497,6 +497,7 @@ class MainActivityNavigator(
             mainActivity.presenter.switchBetweenVersions(permissionCode, isExport)
             return
         }
+        FileIO.catroidFlag = false
         var isStandard = false
         if (permissionCode == PERMISSION_EXTERNAL_STORAGE_SAVE_COPY) {
             isStandard = true

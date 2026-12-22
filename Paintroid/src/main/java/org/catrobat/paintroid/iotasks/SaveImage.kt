@@ -114,6 +114,7 @@ class SaveImage(
             try {
                 idlingResource.increment()
                 val bitmap = layerModel.getBitmapOfAllLayers()
+                FileIO.updateFormatForCatroid(bitmap)
                 val filename = FileIO.defaultFileName
                 currentUri = if (FileIO.fileType == FileIO.FileType.ORA) {
                     val layers = layerModel.layers
