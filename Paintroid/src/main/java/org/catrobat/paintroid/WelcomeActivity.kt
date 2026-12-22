@@ -218,13 +218,10 @@ class WelcomeActivity : AppCompatActivity() {
         val bottom = root.paddingBottom
         // Keep the tutorial controls above system navigation, including when hosted by Catroid.
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            view.setPadding(
-                left + insets.systemWindowInsetLeft,
-                top,
-                right + insets.systemWindowInsetRight,
-                bottom + insets.systemWindowInsetBottom
-            )
-            insets
+            val bars = insets.systemWindowInsets
+            view.setPadding(left + bars.left, top, right + bars.right, bottom + bars.bottom)
+            // The tutorial toolbar must not apply the same navigation insets again.
+            insets.inset(bars.left, 0, bars.right, bars.bottom)
         }
         ViewCompat.requestApplyInsets(root)
     }

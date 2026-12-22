@@ -28,7 +28,7 @@
         android:id="@+id/pocketpaint_intro_possibilities_bottom_bar_ll"
         android:layout_alignParentBottom="true"
         android:layout_alignParentStart="true"
-        android:layout_height="@dimen/pocketpaint_main_bottom_bar_height"
+        android:layout_height="wrap_content"
         android:layout_width="match_parent">
 
         <include

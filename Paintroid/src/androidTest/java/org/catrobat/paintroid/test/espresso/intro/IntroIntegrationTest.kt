@@ -7,6 +7,7 @@ import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions
+import androidx.test.espresso.assertion.PositionAssertions.isBottomAlignedWith
 import androidx.test.espresso.assertion.ViewAssertions
 import androidx.test.espresso.matcher.ViewMatchers
 import androidx.test.espresso.matcher.ViewMatchers.withId
@@ -52,6 +53,25 @@ class IntroIntegrationTest {
                     bounds.bottom <= navigationTop
                 )
             }
+        }
+    }
+
+    @Test
+    fun testPossibilitiesToolbarItemsAreFullyVisible() {
+        onView(withId(R.id.pocketpaint_btn_next)).perform(ViewActions.click())
+        onView(withId(R.id.pocketpaint_intro_possibilities_text))
+            .check(ViewAssertions.matches(ViewMatchers.isDisplayed()))
+
+        val items = intArrayOf(
+            R.id.action_tools,
+            R.id.action_current_tool,
+            R.id.action_color_picker,
+            R.id.action_layers
+        )
+        for (item in items) {
+            onView(withId(item))
+                .check(ViewAssertions.matches(ViewMatchers.isCompletelyDisplayed()))
+                .check(isBottomAlignedWith(withId(R.id.pocketpaint_bottom_navigation)))
         }
     }
 
