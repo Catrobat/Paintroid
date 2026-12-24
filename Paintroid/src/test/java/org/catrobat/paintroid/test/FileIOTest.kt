@@ -114,7 +114,7 @@ class FileIOTest {
     }
 
     @Test
-    fun testUpdateFormatForCatroidWhenFlagFalseDoesNotChangeFormat() {
+    fun testSelectFormatForCatroidWhenFlagFalseReturnsFallbackWithoutMutatingGlobals() {
         val bitmap = createMockBitmap(
             width = 1,
             height = 1,
@@ -124,14 +124,16 @@ class FileIOTest {
         FileIO.compressFormat = CompressFormat.PNG
         FileIO.fileType = FileIO.FileType.PNG
 
-        FileIO.updateFormatForCatroid(bitmap)
+        val (selectedFormat, selectedType) = FileIO.selectFormatForCatroid(bitmap)
 
+        assertEquals(CompressFormat.PNG, selectedFormat)
+        assertEquals(FileIO.FileType.PNG, selectedType)
         assertEquals(CompressFormat.PNG, FileIO.compressFormat)
         assertEquals(FileIO.FileType.PNG, FileIO.fileType)
     }
 
     @Test
-    fun testUpdateFormatForCatroidWhenOpaqueSetsJpeg() {
+    fun testSelectFormatForCatroidWhenOpaqueReturnsJpegWithoutMutatingGlobals() {
         val bitmap = createMockBitmap(
             width = 2,
             height = 2,
@@ -144,14 +146,16 @@ class FileIOTest {
         FileIO.compressFormat = CompressFormat.PNG
         FileIO.fileType = FileIO.FileType.PNG
 
-        FileIO.updateFormatForCatroid(bitmap)
+        val (selectedFormat, selectedType) = FileIO.selectFormatForCatroid(bitmap)
 
-        assertEquals(CompressFormat.JPEG, FileIO.compressFormat)
-        assertEquals(FileIO.FileType.JPG, FileIO.fileType)
+        assertEquals(CompressFormat.JPEG, selectedFormat)
+        assertEquals(FileIO.FileType.JPG, selectedType)
+        assertEquals(CompressFormat.PNG, FileIO.compressFormat)
+        assertEquals(FileIO.FileType.PNG, FileIO.fileType)
     }
 
     @Test
-    fun testUpdateFormatForCatroidWhenTransparentSetsPng() {
+    fun testSelectFormatForCatroidWhenTransparentReturnsPngWithoutMutatingGlobals() {
         val bitmap = createMockBitmap(
             width = 2,
             height = 2,
@@ -164,16 +168,18 @@ class FileIOTest {
         FileIO.compressFormat = CompressFormat.JPEG
         FileIO.fileType = FileIO.FileType.JPG
 
-        FileIO.updateFormatForCatroid(bitmap)
+        val (selectedFormat, selectedType) = FileIO.selectFormatForCatroid(bitmap)
 
-        assertEquals(CompressFormat.PNG, FileIO.compressFormat)
-        assertEquals(FileIO.FileType.PNG, FileIO.fileType)
+        assertEquals(CompressFormat.PNG, selectedFormat)
+        assertEquals(FileIO.FileType.PNG, selectedType)
+        assertEquals(CompressFormat.JPEG, FileIO.compressFormat)
+        assertEquals(FileIO.FileType.JPG, FileIO.fileType)
     }
 
     @Test
-    fun testUpdateFormatForCatroidSwitchesBackFromJpgToPngOnPartialTransparency() {
+    fun testSelectFormatForCatroidSwitchesBackFromJpgToPngOnPartialTransparency() {
         FileIO.catroidFlag = true
-        FileIO.compressFormat = Bitmap.CompressFormat.JPEG
+        FileIO.compressFormat = CompressFormat.JPEG
         FileIO.fileType = FileIO.FileType.JPG
 
         val partiallyTransparentBitmap = createMockBitmap(
@@ -182,10 +188,10 @@ class FileIOTest {
             arrayOf(intArrayOf(0xFFFFFFFF.toInt(), 0xFEFFFFFF.toInt()))
         )
 
-        FileIO.updateFormatForCatroid(partiallyTransparentBitmap)
+        val (selectedFormat, selectedType) = FileIO.selectFormatForCatroid(partiallyTransparentBitmap)
 
-        assertEquals(Bitmap.CompressFormat.PNG, FileIO.compressFormat)
-        assertEquals(FileIO.FileType.PNG, FileIO.fileType)
+        assertEquals(CompressFormat.PNG, selectedFormat)
+        assertEquals(FileIO.FileType.PNG, selectedType)
     }
 
     private fun createMockBitmap(width: Int, height: Int, rows: Array<IntArray>): Bitmap {

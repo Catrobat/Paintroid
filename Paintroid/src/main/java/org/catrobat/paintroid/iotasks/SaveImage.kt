@@ -111,15 +111,22 @@ class SaveImage(
             callback.onSaveImagePreExecute(requestCode)
         }
 
+        val isCatroidSave = FileIO.catroidFlag
+        val initialFormat = FileIO.compressFormat
+        val initialType = FileIO.fileType
+        val baseFilename = FileIO.filename
         var currentUri: Uri? = null
         scopeIO.launch {
             try {
                 idlingResource.increment()
                 val bitmap = layerModel.getBitmapOfAllLayers()
-                FileIO.updateFormatForCatroid(bitmap)
-                val selectedFormat = FileIO.compressFormat
-                val selectedType = FileIO.fileType
-                val filename = FileIO.filename + selectedType.toExtension()
+                val (selectedFormat, selectedType) = FileIO.selectFormatForCatroid(
+                    bitmap,
+                    isCatroidSave,
+                    initialFormat,
+                    initialType
+                )
+                val filename = baseFilename + selectedType.toExtension()
                 currentUri = if (selectedType == FileIO.FileType.ORA) {
                     val layers = layerModel.layers
                     if (uri != null && filename.endsWith(FileIO.FileType.ORA.toExtension())) {

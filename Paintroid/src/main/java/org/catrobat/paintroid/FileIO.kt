@@ -177,7 +177,7 @@ object FileIO {
         val compressor = Compressor(mainActivity)
         compressor.setQuality(compressQuality)
         compressor.setCompressFormat(format)
-        val tempFileName = TEMP_PICTURE_NAME
+        val tempFileName = "${TEMP_PICTURE_NAME}_${UUID.randomUUID()}"
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var compressed: File? = null
             try {
@@ -641,19 +641,23 @@ object FileIO {
     }
 
     /**
-     * Selects JPEG when saving for Catroid if [bitmap] has no transparency, otherwise PNG.
+     * Returns the format and file type to use when saving for Catroid: JPEG/JPG if [bitmap] has no
+     * transparency, otherwise PNG/PNG. Leaves global [compressFormat] and [fileType] unchanged.
      */
     @JvmStatic
-    fun updateFormatForCatroid(bitmap: Bitmap?) {
-        if (!catroidFlag || bitmap == null) {
-            return
+    fun selectFormatForCatroid(
+        bitmap: Bitmap?,
+        isCatroidSave: Boolean = catroidFlag,
+        fallbackFormat: CompressFormat = compressFormat,
+        fallbackType: FileType = fileType
+    ): Pair<CompressFormat, FileType> {
+        if (!isCatroidSave || bitmap == null) {
+            return fallbackFormat to fallbackType
         }
-        if (hasTransparency(bitmap)) {
-            compressFormat = CompressFormat.PNG
-            fileType = FileType.PNG
+        return if (hasTransparency(bitmap)) {
+            CompressFormat.PNG to FileType.PNG
         } else {
-            compressFormat = CompressFormat.JPEG
-            fileType = FileType.JPG
+            CompressFormat.JPEG to FileType.JPG
         }
     }
 
