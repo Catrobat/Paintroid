@@ -72,6 +72,8 @@ private const val ANGLE_90 = 90f
 private const val ANGLE_180 = 180f
 private const val ANGLE_270 = 270f
 private const val BUFFER_SIZE = 4096
+private const val ALPHA_SHIFT = 24
+private const val OPAQUE_ALPHA = 0xFF
 
 object FileIO {
 
@@ -110,10 +112,14 @@ object FileIO {
     }
 
     @Throws(IOException::class)
-    private fun saveBitmapToStream(outputStream: OutputStream?, bitmap: Bitmap?) {
+    private fun saveBitmapToStream(
+        outputStream: OutputStream?,
+        bitmap: Bitmap?,
+        format: CompressFormat = compressFormat
+    ) {
         var currentBitmap = bitmap
         require(currentBitmap != null && !currentBitmap.isRecycled) { "Bitmap is invalid" }
-        if (compressFormat == CompressFormat.JPEG) {
+        if (format == CompressFormat.JPEG) {
             val newBitmap =
                 Bitmap.createBitmap(currentBitmap.width, currentBitmap.height, currentBitmap.config ?: Bitmap.Config.ARGB_8888)
             val canvas = Canvas(newBitmap)
@@ -122,7 +128,7 @@ object FileIO {
             currentBitmap = newBitmap
         }
         if (outputStream == null || !currentBitmap.compress(
-                compressFormat,
+                format,
                 compressQuality,
                 outputStream
             )
@@ -132,16 +138,22 @@ object FileIO {
     }
 
     @Throws(IOException::class)
-    fun saveBitmapToUri(uri: Uri, bitmap: Bitmap?, context: Context): Uri {
+    fun saveBitmapToUri(
+        uri: Uri,
+        bitmap: Bitmap?,
+        context: Context,
+        format: CompressFormat = compressFormat,
+        type: FileType = fileType
+    ): Uri {
         val uid = UUID.randomUUID()
-        val cachedImageUri = saveBitmapToCache(bitmap, context as MainActivity, uid.toString())
+        val cachedImageUri = saveBitmapToCache(bitmap, context as MainActivity, uid.toString(), format, type)
         var cachedFile: File? = null
         cachedImageUri?.let {
             cachedFile = File(MainActivityPresenter.getPathFromUri(context, it))
         }
 
         try {
-            if (cachedFile == null || !compress(context, cachedFile, uri)) {
+            if (cachedFile == null || !compress(context, cachedFile, uri, format, type)) {
                 throw IOException("Can not open URI.")
             }
         } finally {
@@ -154,19 +166,25 @@ object FileIO {
         return uri
     }
 
-    fun compress(mainActivity: MainActivity, fileToCompress: File?, destination: Uri): Boolean {
+    fun compress(
+        mainActivity: MainActivity,
+        fileToCompress: File?,
+        destination: Uri,
+        format: CompressFormat = compressFormat,
+        type: FileType = fileType
+    ): Boolean {
         fileToCompress ?: return false
         val compressor = Compressor(mainActivity)
         compressor.setQuality(compressQuality)
-        compressor.setCompressFormat(compressFormat)
-        val tempFileName = TEMP_PICTURE_NAME
+        compressor.setCompressFormat(format)
+        val tempFileName = "${TEMP_PICTURE_NAME}_${UUID.randomUUID()}"
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             var compressed: File? = null
             try {
                 val cachePath = File(mainActivity.cacheDir, cacheChildFolder)
                 cachePath.mkdirs()
                 compressor.setDestinationDirectoryPath(cachePath.path)
-                compressed = compressor.compressToFile(fileToCompress, tempFileName + fileType.toExtension())
+                compressed = compressor.compressToFile(fileToCompress, tempFileName + type.toExtension())
                 val os = mainActivity.contentResolver.openOutputStream(destination)
                 os?.let { copyStreams(FileInputStream(compressed), it) }
                 true
@@ -199,7 +217,9 @@ object FileIO {
         fileName: String,
         bitmap: Bitmap?,
         resolver: ContentResolver?,
-        context: Context
+        context: Context,
+        format: CompressFormat = compressFormat,
+        type: FileType = fileType
     ): Uri {
         val imageUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val contentValues = ContentValues().apply {
@@ -216,7 +236,7 @@ object FileIO {
         }
 
         val cachedImageUri =
-            saveBitmapToCache(bitmap, context as MainActivity, UUID.randomUUID().toString())
+            saveBitmapToCache(bitmap, context as MainActivity, UUID.randomUUID().toString(), format, type)
         var cachedFile: File? = null
         cachedImageUri?.let {
             cachedFile = File(MainActivityPresenter.getPathFromUri(context, it))
@@ -225,7 +245,9 @@ object FileIO {
             if (imageUri == null || cachedFile == null || !compress(
                     context,
                     cachedFile,
-                    imageUri
+                    imageUri,
+                    format,
+                    type
                 )
             ) {
                 throw IOException("Can not compress image file.")
@@ -240,16 +262,22 @@ object FileIO {
         }
     }
 
-    fun saveBitmapToCache(bitmap: Bitmap?, mainActivity: MainActivity, fileName: String): Uri? {
+    fun saveBitmapToCache(
+        bitmap: Bitmap?,
+        mainActivity: MainActivity,
+        fileName: String,
+        format: CompressFormat = compressFormat,
+        type: FileType = fileType
+    ): Uri? {
         var uri: Uri? = null
         try {
             val cachePath = File(mainActivity.cacheDir, cacheChildFolder)
             cachePath.mkdirs()
-            val stream = FileOutputStream("$cachePath/$fileName${fileType.toExtension()}")
-            saveBitmapToStream(stream, bitmap)
+            val stream = FileOutputStream("$cachePath/$fileName${type.toExtension()}")
+            saveBitmapToStream(stream, bitmap, format)
             stream.close()
             val imagePath = File(mainActivity.cacheDir, cacheChildFolder)
-            val newFile = File(imagePath, fileName + fileType.toExtension())
+            val newFile = File(imagePath, fileName + type.toExtension())
             val fileProviderString =
                 mainActivity.applicationContext.packageName + ".fileprovider"
             uri = FileProvider.getUriForFile(
@@ -586,6 +614,51 @@ object FileIO {
     fun enableAlpha(bitmap: Bitmap?): Bitmap? {
         bitmap?.setHasAlpha(true)
         return bitmap
+    }
+
+    /**
+     * Returns true if [bitmap] contains any pixel with an alpha value below 255.
+     */
+    @JvmStatic
+    fun hasTransparency(bitmap: Bitmap?): Boolean {
+        if (bitmap == null || bitmap.isRecycled || !bitmap.hasAlpha() ||
+            bitmap.width <= 0 || bitmap.height <= 0
+        ) {
+            return false
+        }
+        val width = bitmap.width
+        val height = bitmap.height
+        val rowPixels = IntArray(width)
+        for (y in 0 until height) {
+            bitmap.getPixels(rowPixels, 0, width, 0, y, width, 1)
+            for (pixel in rowPixels) {
+                if ((pixel ushr ALPHA_SHIFT) != OPAQUE_ALPHA) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Returns the format and file type to use when saving for Catroid: JPEG/JPG if [bitmap] has no
+     * transparency, otherwise PNG/PNG. Leaves global [compressFormat] and [fileType] unchanged.
+     */
+    @JvmStatic
+    fun selectFormatForCatroid(
+        bitmap: Bitmap?,
+        isCatroidSave: Boolean = catroidFlag,
+        fallbackFormat: CompressFormat = compressFormat,
+        fallbackType: FileType = fileType
+    ): Pair<CompressFormat, FileType> {
+        if (!isCatroidSave || bitmap == null) {
+            return fallbackFormat to fallbackType
+        }
+        return if (hasTransparency(bitmap)) {
+            CompressFormat.PNG to FileType.PNG
+        } else {
+            CompressFormat.JPEG to FileType.JPG
+        }
     }
 
     fun saveTemporaryPictureFile(internalMemoryPath: File, commandSerializer: CommandSerializer) {
