@@ -36,9 +36,11 @@ import org.catrobat.paintroid.FileIO
 import org.catrobat.paintroid.MainActivity
 import org.catrobat.paintroid.R
 import org.catrobat.paintroid.UserPreferences
+import org.catrobat.paintroid.colorpicker.ColorHistory
 import org.catrobat.paintroid.command.Command
 import org.catrobat.paintroid.command.CommandFactory
 import org.catrobat.paintroid.command.CommandManager
+import org.catrobat.paintroid.command.implementation.SetDimensionCommand
 import org.catrobat.paintroid.command.serialization.CommandSerializer
 import org.catrobat.paintroid.common.CREATE_FILE_DEFAULT
 import org.catrobat.paintroid.common.LOAD_IMAGE_CATROID
@@ -57,6 +59,7 @@ import org.catrobat.paintroid.common.SAVE_IMAGE_DEFAULT
 import org.catrobat.paintroid.common.SAVE_IMAGE_FINISH
 import org.catrobat.paintroid.common.SAVE_IMAGE_LOAD_NEW
 import org.catrobat.paintroid.common.SAVE_IMAGE_NEW_EMPTY
+import org.catrobat.paintroid.common.TEMP_IMAGE_PATH
 import org.catrobat.paintroid.contract.MainActivityContracts
 import org.catrobat.paintroid.contract.MainActivityContracts.Interactor
 import org.catrobat.paintroid.contract.MainActivityContracts.MainView
@@ -64,6 +67,7 @@ import org.catrobat.paintroid.controller.ToolController
 import org.catrobat.paintroid.dialog.PermissionInfoDialog
 import org.catrobat.paintroid.iotasks.BitmapReturnValue
 import org.catrobat.paintroid.iotasks.SaveImage.SaveImageCallback
+import org.catrobat.paintroid.model.CommandManagerModel
 import org.catrobat.paintroid.model.Layer
 import org.catrobat.paintroid.model.LayerModel
 import org.catrobat.paintroid.presenter.MainActivityPresenter
@@ -71,9 +75,12 @@ import org.catrobat.paintroid.presenter.MainActivityPresenter.Companion.getPathF
 import org.catrobat.paintroid.tools.ToolType
 import org.catrobat.paintroid.tools.Workspace
 import org.catrobat.paintroid.ui.Perspective
+import org.junit.After
 import org.junit.Assert
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers
 import org.mockito.ArgumentMatchers.anyInt
@@ -138,8 +145,9 @@ class MainActivityPresenterTest {
     @Mock
     private val context: Context? = null
 
-    @Mock
-    private val internalMemoryPath: File? = null
+    @get:Rule
+    val internalMemory = TemporaryFolder()
+
     private var presenter: MainActivityPresenter? = null
     @Before
     fun setUp() {
@@ -147,13 +155,17 @@ class MainActivityPresenterTest {
         layerModel.addLayerAt(0, Layer(bitmap!!))
         Mockito.`when`(workspace!!.layerModel)
             .thenReturn(layerModel)
+        presenter = createPresenter(commandSerializer!!)
+    }
+
+    private fun createPresenter(serializer: CommandSerializer): MainActivityPresenter {
         val activity = MainActivity()
         val idlingResource = activity.idlingResource
-        presenter = MainActivityPresenter(
+        return MainActivityPresenter(
             activity,
             view!!,
             model!!,
-            workspace,
+            workspace!!,
             navigator!!,
             interactor!!,
             topBarViewHolder!!,
@@ -164,8 +176,45 @@ class MainActivityPresenterTest {
             commandManager!!,
             toolController!!,
             sharedPreferences!!, idlingResource,
-            context!!, internalMemoryPath!!, commandSerializer!!
+            context!!, internalMemory.root, serializer
         )
+    }
+
+    private fun createDraftPresenter(): MainActivityPresenter {
+        val commands = CommandManagerModel(SetDimensionCommand(10, 10), mutableListOf())
+        Mockito.`when`(commandManager!!.getCommandManagerModelForCatrobatImage()).thenReturn(commands)
+        Mockito.`when`(model!!.colorHistory).thenReturn(ColorHistory())
+        return createPresenter(CommandSerializer(context!!, commandManager, model))
+    }
+
+    @After
+    fun tearDown() {
+        FileIO.temporaryFilePath = null
+    }
+
+    @Test
+    fun testTemporarySaveFromCatroidSkipsSerializationAndPreservesDraft() {
+        Mockito.`when`(model!!.isOpenedFromCatroid).thenReturn(true)
+        val editor = createDraftPresenter()
+        val draft = File(internalMemory.root, TEMP_IMAGE_PATH)
+        draft.parentFile!!.mkdirs()
+        draft.writeText("existing draft")
+
+        editor.saveNewTemporaryImage()
+        editor.saveNewTemporaryImage()
+
+        Mockito.verify(commandManager!!, Mockito.never()).getCommandManagerModelForCatrobatImage()
+        Assert.assertEquals("existing draft", draft.readText())
+    }
+
+    @Test
+    fun testStandaloneTemporarySaveStillSerializesDraft() {
+        Mockito.`when`(model!!.isOpenedFromCatroid).thenReturn(false)
+
+        createDraftPresenter().saveNewTemporaryImage()
+
+        Mockito.verify(commandManager!!).getCommandManagerModelForCatrobatImage()
+        Assert.assertTrue(File(internalMemory.root, TEMP_IMAGE_PATH).length() > 0)
     }
 
     @Test
@@ -185,7 +234,6 @@ class MainActivityPresenterTest {
             bottomNavigationViewHolder,
             toolController,
             sharedPreferences,
-            internalMemoryPath,
             commandSerializer
         )
     }
